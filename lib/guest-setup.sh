@@ -1,12 +1,19 @@
 #!/bin/bash
 # Dijalankan sebagai root DI DALAM Ubuntu/Debian oleh install-proot.sh
 # Argumen: USER FIREFOX(0/1) MINIMAL(0/1) ZONA_WAKTU
+# Password dibaca dari /tmp/xfce-guest-pass
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8 TMPDIR=/tmp HOME=/root
 
 NEW_USER="$1" WITH_FIREFOX="$2" MINIMAL="$3" ZONE="$4"
+IFS= read -r NEW_PASS < /tmp/xfce-guest-pass
 . /etc/os-release
+
+if old_uid="$(id -u "$NEW_USER" 2>/dev/null)" && [ "$old_uid" -lt 1000 ]; then
+  echo "[x] Nama '$NEW_USER' sudah dipakai sistem, pilih nama lain." >&2
+  exit 1
+fi
 
 # Di proot semua proses jalan dengan uid yang sama, jadi apt tidak bisa
 # pindah ke user _apt.
@@ -24,7 +31,7 @@ dpkg --configure -a </dev/null
 apt_get update
 apt_get upgrade
 apt_get install --no-install-recommends \
-  xfce4 xfce4-terminal dbus-x11 sudo ca-certificates curl nano tzdata \
+  xfce4 xfce4-terminal dbus-x11 sudo openssl ca-certificates curl nano tzdata \
   mousepad adwaita-icon-theme librsvg2-common fonts-dejavu-core \
   libgl1-mesa-dri pulseaudio-utils pavucontrol x11-xserver-utils
 
@@ -59,7 +66,8 @@ if [ -n "$ZONE" ] && [ -f "/usr/share/zoneinfo/$ZONE" ]; then
 fi
 
 id "$NEW_USER" >/dev/null 2>&1 || useradd -m -s /bin/bash "$NEW_USER"
-echo "$NEW_USER ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-xfce-termux
+usermod -p "$(printf '%s\n' "$NEW_PASS" | openssl passwd -6 -stdin)" "$NEW_USER"
+echo "$NEW_USER ALL=(ALL:ALL) ALL" > /etc/sudoers.d/90-xfce-termux
 chmod 440 /etc/sudoers.d/90-xfce-termux
 
 # Shared memory tidak nyambung antara proot dan PulseAudio milik Termux

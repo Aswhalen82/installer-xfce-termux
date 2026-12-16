@@ -84,7 +84,20 @@ Opsi installer, bisa digabung, contoh: `bash install.sh --firefox --gpu`
 | `--firefox` | Pasang browser Firefox |
 | `--gpu` | Pasang virglrenderer untuk akselerasi GPU (eksperimental) |
 | `--minimal` | XFCE saja, tanpa `xfce4-goodies` |
-| `--user NAMA` | Nama user di dalam distro, bawaannya `user` (khusus `install-proot.sh`) |
+| `--user NAMA` | Nama user di dalam distro (khusus `install-proot.sh`) |
+| `--password PASS` | Password user tersebut (khusus `install-proot.sh`) |
+
+Di versi proot, installer menanyakan nama user dan password di awal. Tekan **Enter** untuk memakai user `user` dan password yang dibuat otomatis. Di akhir, data loginnya ditampilkan:
+
+```text
+================ DATA LOGIN ================
+  Distro   : ubuntu (xfce-ubuntu)
+  User     : user
+  Password : (password kamu)
+============================================
+```
+
+Catat password-nya, karena tidak disimpan di mana pun. Kalau installer dijalankan ulang, password user itu diganti dengan yang baru.
 
 ## Cara pakai
 
@@ -117,14 +130,15 @@ Selanjutnya cukup pakai dua perintah ini, tidak perlu install ulang. Mau pindah 
 
 ### Khusus Ubuntu dan Debian
 
-Masuk ke terminalnya tanpa desktop (ganti `user` kalau tadi pakai `--user`):
+Masuk ke terminalnya tanpa desktop (ganti `user` dengan nama user kamu):
 
 ```bash
 proot-distro login --user user xfce-ubuntu
 proot-distro login --user user xfce-debian
 ```
 
-- Pasang aplikasi seperti biasa, contoh: `sudo apt install gimp`. `sudo` tidak minta password.
+- Pasang aplikasi seperti biasa, contoh: `sudo apt install gimp`. `sudo` memakai password dari data login.
+- Lupa password? Jalankan `proot-distro login xfce-ubuntu -- passwd user` di Termux.
 - Aplikasi snap dan service systemd tidak jalan di proot. Firefox di Ubuntu dipasang dari repo resmi Mozilla, bukan snap.
 - Distro dipasang dengan nama `xfce-ubuntu` dan `xfce-debian`, jadi distro lain yang sudah kamu punya tidak tersentuh.
 
@@ -148,21 +162,23 @@ adb shell settings put global settings_enable_monitor_phantom_procs false
 
 **Masalah lain.** Cek log di `~/.xfce-x11.log`.
 
-## Hapus
-
-Versi native:
+## Uninstall
 
 ```bash
-xfce-stop
-pkg uninstall xfce xfce4-goodies
+cd ~/installer-xfce-termux
+bash uninstall.sh
 ```
 
-Versi proot. **Semua file di dalam distro ikut terhapus permanen**, jadi backup dulu yang penting:
+Nanti muncul menu untuk memilih yang mau dihapus. Bisa juga langsung:
 
 ```bash
-xfce-stop
-proot-distro remove xfce-ubuntu
-rm ~/.config/xfce-termux/ubuntu
+bash uninstall.sh native   # XFCE native saja
+bash uninstall.sh ubuntu   # Ubuntu saja
+bash uninstall.sh debian   # Debian saja
+bash uninstall.sh all      # semuanya
 ```
 
-Untuk Debian, ganti `ubuntu` jadi `debian`.
+- **Semua file di dalam Ubuntu/Debian ikut terhapus permanen.** Backup dulu yang penting.
+- Paket bersama (Termux:X11, PulseAudio, proot-distro) baru dihapus kalau tidak ada lagi versi yang tersisa. proot-distro tetap dipertahankan kalau kamu punya distro lain.
+- Pengaturan XFCE dan data Firefox versi native tetap disimpan. Tambahkan `--data` kalau mau ikut dihapus.
+- Aplikasi Termux:X11 di Android dihapus manual seperti aplikasi biasa.
