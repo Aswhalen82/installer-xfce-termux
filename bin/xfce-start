@@ -1,0 +1,150 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Menjalankan XFCE di Termux:X11, native atau di dalam proot-distro
+set -u
+
+LOG="$HOME/.xfce-x11.log"
+CONF="$HOME/.config/xfce-termux"
+TMP="${TMPDIR:-$PREFIX/tmp}"
+TARGET=""
+GPU=0 AUDIO=1 DBUS=1
+X_ARGS=()
+
+usage() {
+  cat <<'HELP'
+Pakai: xfce-start [native|ubuntu|debian] [opsi]
+
+Tanpa pilihan, yang dibuka adalah XFCE native. Kalau native tidak
+terpasang dan cuma ada satu distro, distro itu yang dibuka.
+
+  --gpu        akselerasi GPU lewat virgl (eksperimental)
+  --legacy     kalau layar hitam dan cuma kelihatan kursor
+  --bgra       kalau warnanya tertukar (biru jadi oranye)
+  --dpi ANGKA  ukuran tulisan, contoh: --dpi 120
+  --no-audio   tanpa suara
+  --no-dbus    kalau dbus-launch bermasalah (khusus native)
+  -h, --help   tampilkan bantuan ini
+HELP
+}
+
+open_app() {
+  local out
+  out="$(am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity 2>&1)" || true
+  case "$out" in
+    *rror:*|*"Error type"*)
+      echo "Aplikasi Termux:X11 tidak bisa dibuka. Sudah pasang APK-nya?"
+      echo "  https://github.com/termux/termux-x11/releases/tag/nightly"
+      ;;
+  esac
+}
+
+# Cocok untuk sesi native maupun yang jalan di dalam proot.
+session_running() { pgrep -f '^([^ ]*/)?xfce4-session' >/dev/null; }
+
+pick_target() {
+  local found=() d
+  if command -v xfce4-session >/dev/null; then TARGET=native; return; fi
+  for d in ubuntu debian; do [ -f "$CONF/$d" ] && found+=("$d"); done
+  case ${#found[@]} in
+    1) TARGET="${found[0]}" ;;
+    0) echo "XFCE belum terpasang. Jalankan install.sh atau install-proot.sh dulu." >&2; exit 1 ;;
+    *) echo "Ada lebih dari satu distro. Pilih: xfce-start ubuntu atau xfce-start debian" >&2; exit 1 ;;
+  esac
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    native|ubuntu|debian) TARGET="$1" ;;
+    --gpu) GPU=1 ;;
+    --legacy) X_ARGS+=(-legacy-drawing) ;;
+    --bgra) X_ARGS+=(-force-bgra) ;;
+    --dpi)
+      case "${2:-}" in
+        ''|*[!0-9]*) echo "--dpi butuh angka, contoh: --dpi 120" >&2; exit 1 ;;
+      esac
+      X_ARGS+=(-dpi "$2"); shift ;;
+    --no-audio) AUDIO=0 ;;
+    --no-dbus) DBUS=0 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Opsi tidak dikenal: $1" >&2; usage >&2; exit 1 ;;
+  esac
+  shift
+done
+
+if session_running; then
+  echo "XFCE sudah jalan, membuka Termux:X11..."
+  echo "Mau ganti desktop? Jalankan xfce-stop dulu."
+  open_app
+  exit 0
+fi
+
+[ -n "$TARGET" ] || pick_target
+if [ "$TARGET" = native ]; then
+  command -v xfce4-session >/dev/null ||
+    { echo "XFCE native belum terpasang. Jalankan: bash install.sh" >&2; exit 1; }
+else
+  [ -f "$CONF/$TARGET" ] ||
+    { echo "$TARGET belum terpasang. Jalankan: bash install-proot.sh $TARGET" >&2; exit 1; }
+  DISTRO_USER="$(cat "$CONF/$TARGET")"
+fi
+
+# Bersihkan sisa sesi lama
+pkill -f start-xfce-x11 2>/dev/null
+pkill -f termux-x11 2>/dev/null && sleep 1
+rm -f "$TMP/.X1-lock" "$TMP/.X11-unix/X1"
+
+command -v termux-wake-lock >/dev/null && termux-wake-lock
+
+if [ "$AUDIO" -eq 1 ]; then
+  if pulseaudio --check 2>/dev/null || pulseaudio --start --exit-idle-time=-1; then
+    # Socket khusus di folder tmp Termux supaya bisa dipakai dari dalam proot.
+    if [ "$TARGET" != native ] && [ ! -S "$TMP/xfce-pulse.sock" ]; then
+      pactl load-module module-native-protocol-unix \
+        "socket=$TMP/xfce-pulse.sock" auth-anonymous=1 >/dev/null ||
+        echo "Audio untuk proot gagal disiapkan, lanjut tanpa suara."
+    fi
+  else
+    echo "PulseAudio gagal jalan, lanjut tanpa suara."
+  fi
+fi
+
+if [ "$GPU" -eq 1 ]; then
+  if command -v virgl_test_server_android >/dev/null; then
+    nohup virgl_test_server_android >/dev/null 2>&1 &
+  else
+    echo "virgl belum ada, lanjut tanpa GPU. Pasang dulu: pkg install virglrenderer-android"
+    GPU=0
+  fi
+fi
+
+echo "Menyalakan desktop ($TARGET)..."
+if [ "$TARGET" = native ]; then
+  WAIT=20
+  [ "$GPU" -eq 0 ] || export GALLIUM_DRIVER=virpipe MESA_GL_VERSION_OVERRIDE=4.0
+  export XDG_RUNTIME_DIR="$TMP"
+  SESSION="xfce4-session"
+  [ "$DBUS" -eq 0 ] || SESSION="dbus-launch --exit-with-session xfce4-session"
+  nohup termux-x11 :1 ${X_ARGS[@]+"${X_ARGS[@]}"} -xstartup "$SESSION" >"$LOG" 2>&1 &
+  sleep 2
+else
+  WAIT=60
+  nohup termux-x11 :1 ${X_ARGS[@]+"${X_ARGS[@]}"} >"$LOG" 2>&1 &
+  for _ in $(seq 1 15); do
+    [ -S "$TMP/.X11-unix/X1" ] && break
+    sleep 1
+  done
+  nohup proot-distro login --user "$DISTRO_USER" --shared-tmp "xfce-$TARGET" \
+    -- /usr/local/bin/start-xfce-x11 "$GPU" >>"$LOG" 2>&1 </dev/null &
+fi
+open_app
+
+for _ in $(seq 1 "$WAIT"); do
+  if session_running; then
+    echo "XFCE sudah jalan. Matikan dengan: xfce-stop"
+    exit 0
+  fi
+  sleep 1
+done
+
+echo "XFCE belum jalan juga. Isi log terakhir ($LOG):" >&2
+tail -n 15 "$LOG" >&2
+exit 1
