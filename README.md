@@ -97,7 +97,7 @@ Di versi proot, installer menanyakan nama user dan password di awal. Tekan **Ent
 ============================================
 ```
 
-Catat password-nya, karena tidak disimpan di mana pun. Kalau installer dijalankan ulang, password user itu diganti dengan yang baru.
+Catat password-nya, karena tidak disimpan di mana pun. Kalau installer dijalankan ulang, password user itu dan root diganti dengan yang baru.
 
 ## Cara pakai
 
@@ -137,7 +137,7 @@ proot-distro login --user user xfce-ubuntu
 proot-distro login --user user xfce-debian
 ```
 
-- Pasang aplikasi seperti biasa, contoh: `sudo apt install gimp`. `sudo` memakai password dari data login.
+- Pasang aplikasi seperti biasa, contoh: `sudo apt install gimp`. `sudo` dan `su` sama-sama memakai password dari data login.
 - Lupa password? Jalankan `proot-distro login xfce-ubuntu -- passwd user` di Termux.
 - Aplikasi snap dan service systemd tidak jalan di proot. Firefox di Ubuntu dipasang dari repo resmi Mozilla, bukan snap.
 - Distro dipasang dengan nama `xfce-ubuntu` dan `xfce-debian`, jadi distro lain yang sudah kamu punya tidak tersentuh.

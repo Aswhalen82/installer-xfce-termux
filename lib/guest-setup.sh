@@ -54,7 +54,8 @@ install_firefox() {
     > /etc/apt/sources.list.d/mozilla.list
   printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' \
     > /etc/apt/preferences.d/mozilla
-  apt_get update && apt_get install firefox
+  # --allow-downgrades: versi paket pengalih snap dianggap lebih baru
+  apt_get update && apt_get install --allow-downgrades firefox
 }
 if [ "$WITH_FIREFOX" = 1 ]; then
   install_firefox || echo "[!] Firefox gagal dipasang, dilewati." >&2
@@ -66,7 +67,10 @@ if [ -n "$ZONE" ] && [ -f "/usr/share/zoneinfo/$ZONE" ]; then
 fi
 
 id "$NEW_USER" >/dev/null 2>&1 || useradd -m -s /bin/bash "$NEW_USER"
-usermod -p "$(printf '%s\n' "$NEW_PASS" | openssl passwd -6 -stdin)" "$NEW_USER"
+# Root memakai password yang sama supaya "su" juga bisa dipakai, bukan cuma sudo
+PASS_HASH="$(printf '%s\n' "$NEW_PASS" | openssl passwd -6 -stdin)"
+usermod -p "$PASS_HASH" "$NEW_USER"
+usermod -p "$PASS_HASH" root
 echo "$NEW_USER ALL=(ALL:ALL) ALL" > /etc/sudoers.d/90-xfce-termux
 chmod 440 /etc/sudoers.d/90-xfce-termux
 

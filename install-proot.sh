@@ -116,7 +116,7 @@ echo "  Distro   : $DISTRO ($NAME)"
 echo "  User     : $DISTRO_USER"
 echo "  Password : $DISTRO_PASS"
 echo "============================================"
-echo "Catat ya, password ini dipakai untuk sudo dan tidak disimpan di mana pun."
+echo "Catat ya, password ini berlaku untuk sudo dan su (root), dan tidak disimpan di mana pun."
 echo "Lupa password? proot-distro login $NAME -- passwd $DISTRO_USER"
 echo
 echo "1. Pasang aplikasi Termux:X11 (termux-x11-default-release.apk):"
